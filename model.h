@@ -20,10 +20,12 @@ struct mesh {
         ecs.component<Mesh>();
         ecs
                 .system<const Scale>("GenCubeMesh")
+                .with<Cube>()
                 .without<Mesh>()
                 .kind(flecs::OnLoad)
                 .each([](flecs::entity e, const Scale &s) {
-                    Mesh m = GenMeshCube(s.x, s.y, s.z);
+                    const Mesh m = GenMeshCube(s.x, s.y, s.z);
+                    std::cout << "generating" << std::endl;
                     e.set<Mesh>(m); // Passa per copia esplicita
                 });
     }
@@ -39,7 +41,7 @@ struct model {
                 .kind(flecs::OnLoad)
                 .each([](flecs::entity e, const Mesh &mesh) {
                     Model m = LoadModelFromMesh(mesh);
-                    e.set<Model>(m); // Passa per copia esplicita
+                    e.set<Model>(m);
                 });
 
         ecs.system<const ModelPath>("LoadModel")
@@ -47,12 +49,12 @@ struct model {
                 .kind(flecs::OnLoad)
                 .each([](const flecs::entity e, const ModelPath &model_path) {
                     Model m = LoadModel(model_path.value.c_str());
-                    e.set<Model>(m); // Passa per copia esplicita
+                    e.set<Model>(m);
                 });
 
         ecs
                 .system<const WorldPosition, const Scale, const Color, const Model, const RotationAxis, const Rotation>(
-                    "DrawModel")
+                    "DrawModelEx")
                 .with<Drawable>()
                 .kind(CameraMode3D)
                 .each([](
@@ -65,9 +67,23 @@ struct model {
                         DrawModelEx(model,
                                     Vector3{pos.x, pos.y, pos.z},
                                     Vector3{axis.x, axis.y, axis.z},
-                                    angle,
+                                    angle.value,
                                     Vector3{scale.x, scale.y, scale.z},
                                     tint);
+                    });
+        ecs
+                .system<const WorldPosition, const Scale, const Color, const Model>(
+                    "DrawModel")
+                .with<Drawable>()
+                .with<Cube>()
+                .kind(CameraMode3D)
+                .each([](
+                const WorldPosition &pos,
+                const Scale &scale,
+                const Color &tint,
+                const Model &model
+            ) {
+                        DrawModel(model, Vector3{pos.x, pos.y, pos.z}, scale.x, tint);
                     });
     }
 };

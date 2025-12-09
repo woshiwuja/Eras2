@@ -51,52 +51,54 @@ struct FirstPersonShooterSettings {
 };
 
 inline void UpdateCameraFPSSystem(Camera3D *camera, FirstPersonShooterSettings *fps) {
-    auto [x,y] = GetMouseDelta();
-    fps->lookRotation.x -= x * fps->mouseSensitivity.x;
-    fps->lookRotation.y += y * fps->mouseSensitivity.y;
+    if (IsCursorHidden()) {
+        auto [x,y] = GetMouseDelta();
+        fps->lookRotation.x -= x * fps->mouseSensitivity.x;
+        fps->lookRotation.y += y * fps->mouseSensitivity.y;
 
-    constexpr Vector3 up = {0.0f, 1.0f, 0.0f};
-    constexpr Vector3 targetOffset = {0.0f, 0.0f, -1.0f};
+        constexpr Vector3 up = {0.0f, 1.0f, 0.0f};
+        constexpr Vector3 targetOffset = {0.0f, 0.0f, -1.0f};
 
-    // Left and right (yaw)
-    const Vector3 yaw = Vector3RotateByAxisAngle(targetOffset, up, fps->lookRotation.x);
+        // Left and right (yaw)
+        const Vector3 yaw = Vector3RotateByAxisAngle(targetOffset, up, fps->lookRotation.x);
 
-    // Clamp view up
-    float maxAngleUp = Vector3Angle(up, yaw);
-    maxAngleUp -= 0.001f;
-    if (-(fps->lookRotation.y) > maxAngleUp) {
-        fps->lookRotation.y = -maxAngleUp;
+        // Clamp view up
+        float maxAngleUp = Vector3Angle(up, yaw);
+        maxAngleUp -= 0.001f;
+        if (-(fps->lookRotation.y) > maxAngleUp) {
+            fps->lookRotation.y = -maxAngleUp;
+        }
+
+        // Clamp view down
+        float maxAngleDown = Vector3Angle(Vector3Negate(up), yaw);
+        maxAngleDown *= -1.0f;
+        maxAngleDown += 0.001f;
+        if (-(fps->lookRotation.y) < maxAngleDown) {
+            fps->lookRotation.y = -maxAngleDown;
+        }
+
+        // Up and down (pitch)
+        const Vector3 right = Vector3Normalize(Vector3CrossProduct(yaw, up));
+        float pitchAngle = -fps->lookRotation.y - fps->lean.y;
+        pitchAngle = Clamp(pitchAngle, -PI / 2 + 0.0001f, PI / 2 - 0.0001f);
+        const Vector3 pitch = Vector3RotateByAxisAngle(yaw, right, pitchAngle);
+
+        // Head animation
+        const float headSin = sinf(fps->headTimer * PI);
+        const float headCos = cosf(fps->headTimer * PI);
+        constexpr float stepRotation = 0.01f;
+        camera->up = Vector3RotateByAxisAngle(up, pitch, headSin * stepRotation + fps->lean.x);
+
+        // Camera BOB
+        constexpr float bobSide = 0.1f;
+        constexpr float bobUp = 0.15f;
+        Vector3 bobbing = Vector3Scale(right, headSin * bobSide);
+        bobbing.y = fabsf(headCos * bobUp);
+
+        camera->position = Vector3Add(camera->position, Vector3Scale(bobbing, fps->walkLerp));
+        camera->target = Vector3Add(camera->position, pitch);
+        UpdateCamera(camera, CAMERA_FIRST_PERSON);
     }
-
-    // Clamp view down
-    float maxAngleDown = Vector3Angle(Vector3Negate(up), yaw);
-    maxAngleDown *= -1.0f;
-    maxAngleDown += 0.001f;
-    if (-(fps->lookRotation.y) < maxAngleDown) {
-        fps->lookRotation.y = -maxAngleDown;
-    }
-
-    // Up and down (pitch)
-    const Vector3 right = Vector3Normalize(Vector3CrossProduct(yaw, up));
-    float pitchAngle = -fps->lookRotation.y - fps->lean.y;
-    pitchAngle = Clamp(pitchAngle, -PI / 2 + 0.0001f, PI / 2 - 0.0001f);
-    const Vector3 pitch = Vector3RotateByAxisAngle(yaw, right, pitchAngle);
-
-    // Head animation
-    const float headSin = sinf(fps->headTimer * PI);
-    const float headCos = cosf(fps->headTimer * PI);
-    constexpr float stepRotation = 0.01f;
-    camera->up = Vector3RotateByAxisAngle(up, pitch, headSin * stepRotation + fps->lean.x);
-
-    // Camera BOB
-    constexpr float bobSide = 0.1f;
-    constexpr float bobUp = 0.15f;
-    Vector3 bobbing = Vector3Scale(right, headSin * bobSide);
-    bobbing.y = fabsf(headCos * bobUp);
-
-    camera->position = Vector3Add(camera->position, Vector3Scale(bobbing, fps->walkLerp));
-    camera->target = Vector3Add(camera->position, pitch);
-    UpdateCamera(camera, CAMERA_FIRST_PERSON);
 }
 
 struct camera {
@@ -116,22 +118,20 @@ struct camera {
 
         ecs.system<Camera3D, FirstPersonShooterSettings>("UpdateCameraFPS")
                 .with<Player>().up(flecs::ChildOf)
-                .kind(flecs::PreUpdate)
+                .kind(flecs::OnUpdate)
                 .each([](const flecs::entity e, Camera3D &c, FirstPersonShooterSettings &fps) {
                     auto p = e.parent();
                     if (!p) return;
-
-                    // Aggiorna posizione camera
                     const WorldPosition *pos = &p.get<WorldPosition>();
                     if (pos) {
                         const float cameraHeight = fps.crouching ? fps.CROUCH_HEIGHT : fps.STAND_HEIGHT;
-                        c.position.x = pos->x;
+                        const float cameraDistance = 5.0;
+                        c.position.x = pos->x + cameraDistance;
                         c.position.y = pos->y + cameraHeight;
                         c.position.z = pos->z;
                     }
                     Rotation *pRotation = &p.get_mut<Rotation>();
-                    *pRotation = fps.lookRotation.x * RAD2DEG;
-
+                    pRotation->value = fps.lookRotation.x * RAD2DEG;
                     UpdateCameraFPSSystem(&c, &fps);
                 });
 

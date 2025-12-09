@@ -8,9 +8,7 @@
 #include <flecs.h>
 #include "rlImGui/rlImGui.h"
 #include <imgui.h>
-#include "commons.h"
-#include "model.h"
-#include "player.h"
+#include "pipelines.h"
 
 struct gui {
     explicit gui(const flecs::world &ecs) {

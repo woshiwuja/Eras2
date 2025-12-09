@@ -4,6 +4,7 @@
 
 #ifndef ERAS2_COMMONS_H
 #define ERAS2_COMMONS_H
+#include "flecs.h"
 
 struct Drawable {
 };
@@ -28,7 +29,13 @@ struct RotationAxis {
     float x, y, z;
 };
 
-typedef float Rotation;
+struct Rotation {
+    float value;
+};
+
+struct LocalRotation {
+    float value;
+};
 
 struct commons {
     commons(const flecs::world &ecs) {
@@ -36,6 +43,7 @@ struct commons {
         ecs.component<WorldPosition>();
         ecs.component<Scale>();
         ecs.component<Rotation>();
+        ecs.component<LocalRotation>();
         ecs.component<RotationAxis>();
         ecs.component<Color>();
     }
